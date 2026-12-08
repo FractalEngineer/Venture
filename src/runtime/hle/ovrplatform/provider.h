@@ -115,6 +115,8 @@ class HttpTransport {
 };
 bool valid_next_page_url(std::string_view url);
 Error http_response_error(const HttpResponse&);  // never carries server text
+// Private local-test responses shared by direct and brokered providers.
+HttpResponse private_test_graph_response(const HttpRequest&);
 // Production is locked to Meta HTTPS; the separately named loopback factory is
 // for integration tests and cannot receive the real session by default.
 std::shared_ptr<HttpTransport> meta_http_transport();

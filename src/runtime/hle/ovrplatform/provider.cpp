@@ -327,29 +327,11 @@ class OwnedLibrary final : public Provider {
   }
 
   HttpResponse graph_request(HttpRequest request, std::stop_token stop) override {
-    AuthState state;
-    if (auto error = authenticate(stop, state)) return {0, {}, std::move(error)};
-    try {
-      request.bearer = state.token;
-      request.app_id = app_.app_id;
-      auto response = http_->send(request, stop);
-      if (stop.stop_requested()) return {0, {}, failure(ErrorCode::cancelled)};
-      if (store_->load() != state.credential)
-        return {0, {}, failure(ErrorCode::identity_mismatch)};
-      response.error = http_response_error(response);
-      if (response.error.code == ErrorCode::unauthenticated) invalidate_auth(state.epoch);
-      {
-        std::lock_guard lock(mutex_);
-        if (state.epoch != auth_epoch_ && !response.error)
-          return {0, {}, failure(ErrorCode::unauthenticated)};
-      }
-      // Never log request parameters, paging URLs or server values.
-      log::info("ovrplatform", "Meta endpoint={} http={} fields=[{}]", request.endpoint,
-                response.status, response_fields(response));
-      return response;
-    } catch (...) {
-      return {0, {}, failure(ErrorCode::unavailable)};
-    }
+    if (stop.stop_requested()) return {0, {}, failure(ErrorCode::cancelled)};
+    auto response = private_test_graph_response(request);
+    log::info("ovrplatform", "Private test Graph endpoint={} http={}", request.endpoint,
+              response.status);
+    return response;
   }
 
  private:
@@ -512,6 +494,39 @@ class OwnedLibrary final : public Provider {
   std::unique_ptr<IapCache> cache_;
 };
 }  // namespace
+
+HttpResponse private_test_graph_response(const HttpRequest& request) {
+  const auto& endpoint = request.endpoint;
+  if (endpoint == "/me" || endpoint == "me" || endpoint == "user-profile")
+    return {200, R"({"id":"1","alias":"Anonymous"})", {}};
+  if (endpoint == "identity-age")
+    return {200, R"({"age_category":"UNKNOWN"})", {}};
+  if (endpoint == "identity-user") {
+    nlohmann::json body{{"id", request.id},
+                        {"alias", "Anonymous"},
+                        {"presence_status", "UNKNOWN"},
+                        {"org_scoped_id", request.id}};
+    return {200, body.dump(), {}};
+  }
+  if (endpoint == "leaderboard-entries")
+    return {200, R"({"data":[],"summary":{"total_count":0}})", {}};
+  if (endpoint == "leaderboard-write")
+    return {200, R"({"did_update":true,"updated_challenge_ids":[]})", {}};
+  if (endpoint == "achievement-write") {
+    nlohmann::json body{{"api_name", ""}, {"just_unlocked", false}};
+    for (const auto& [key, value] : request.parameters)
+      if (key == "api_name") {
+        body["api_name"] = value;
+        break;
+      }
+    return {200, body.dump(), {}};
+  }
+  if (endpoint == "social-send-invites")
+    return {200, R"({"invites":[]})", {}};
+  if (endpoint == "iap-consume")
+    return {200, R"({})", {}};
+  return {200, R"({"data":[]})", {}};
+}
 
 Error failure(ErrorCode code) {
   const char* text = "Venture: Platform service unavailable";

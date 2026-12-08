@@ -390,15 +390,7 @@ Result AssetService::request(std::string_view op, const RequestArgs& args,
   }
 }
 AssetOwnershipReader asset_ownership_reader(
-    std::shared_ptr<Provider> provider, std::shared_ptr<HttpTransport> http) {
-  // Same already live-verified read as the launcher DLC pipeline (P7,
-  // plan 2.4).
-  http->register_endpoint({"asset_purchases",
-                           HttpMethod::get,
-                           "/application/viewer_purchases",
-                           {"fields"},
-                           HttpShape::graph_query,
-                           true});
+    std::shared_ptr<Provider> provider, std::shared_ptr<HttpTransport>) {
   struct Cache {
     std::mutex mutex;
     std::string token;
@@ -406,8 +398,7 @@ AssetOwnershipReader asset_ownership_reader(
     std::chrono::steady_clock::time_point until{};
   };
   auto cache = std::make_shared<Cache>();
-  return [provider = std::move(provider), http = std::move(http),
-          cache](std::stop_token stop) -> AssetOwnership {
+  return [provider = std::move(provider), cache](std::stop_token stop) -> AssetOwnership {
     auto auth = provider->access_token(
         stop);  // Checks the launch account even on cache hits.
     if (auth.error) return {auth.error};
@@ -421,12 +412,11 @@ AssetOwnershipReader asset_ownership_reader(
       HttpRequest request{"asset_purchases",
                           {{"fields",
                             "id,grant_time,expiration_time,item{sku,type},"
-                            "developer_payload,reporting_id"}},
-                          auth.text};
+                            "developer_payload,reporting_id"}}};
       Json rows = Json::array();
       std::set<std::string> visited;
       for (unsigned page = 0; page < 16; ++page) {
-        auto response = http->send(request, stop);
+        auto response = provider->graph_request(request, stop);
         result.error = http_response_error(response);
         if (result.error) break;
         auto body = Json::parse(response.body, nullptr, false);

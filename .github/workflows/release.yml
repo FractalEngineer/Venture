@@ -17,13 +17,11 @@ concurrency:
 
 jobs:
   windows:
-    if: github.repository == 'Villagers654/Venture'
     uses: ./.github/workflows/windows.yml
     with:
       test: true
       package: true
   linux:
-    if: github.repository == 'Villagers654/Venture'
     uses: ./.github/workflows/linux.yml
     with:
       test: true

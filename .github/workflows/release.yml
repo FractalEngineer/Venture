@@ -21,14 +21,8 @@ jobs:
     with:
       test: true
       package: true
-  linux:
-    uses: ./.github/workflows/linux.yml
-    with:
-      test: true
-      package: true
-
   publish:
-    needs: [windows, linux]
+    needs: [windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
